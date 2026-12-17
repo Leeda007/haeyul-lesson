@@ -12,10 +12,12 @@ import {
 import type { Activity, AppState, Goal, PointLog } from "./types";
 import { makeInitialState, migrateState, uid } from "./defaults";
 import { todayKey } from "./date";
+import { sendPush, type PushMessage } from "./push";
 import { fetchRow, getSupabase, insertRow, saveRow, TABLE, type RemoteRow } from "./remote";
 import {
   cappedAward,
   cappedPenalty,
+  earnedOn,
   fmt,
   remainingCap,
   totalPoints,
@@ -203,6 +205,24 @@ function useStoreValue() {
     [sb, apply],
   );
 
+  /** 다른 가족 기기에 알림 (가족 모드에서만, 실패해도 무시) */
+  const notify = useCallback(
+    (msg: PushMessage) => {
+      if (sb) void sendPush(sb, msg);
+    },
+    [sb],
+  );
+
+  /** 목표를 막 이뤘으면 모든 기기에 알림 */
+  const notifyGoal = useCallback(
+    (wasActive: boolean) => {
+      const g = ref.current?.goal;
+      if (!wasActive || !g || g.status !== "achieved") return;
+      notify({ to: "all", title: "🏁 목표 달성!", body: `${fmt(g.targetPoints)}점 달성! '${g.title}' 목표를 이뤘어요`, url: "/", tag: "goal" });
+    },
+    [notify],
+  );
+
   const signIn = useCallback(
     async (email: string, password: string): Promise<Result> => {
       if (!sb) return { ok: false, message: "서버 설정이 없어요." };
@@ -280,8 +300,8 @@ function useStoreValue() {
 
   // ---- 해율이 ----
   const requestActivity = useCallback(
-    (activityId: string): Result =>
-      mutate((d) => {
+    (activityId: string): Result => {
+      const res = mutate((d): Result => {
         const a = d.activities.find((x) => x.id === activityId);
         if (!a || !a.active || a.kind !== "point") {
           return { ok: false, message: "요청할 수 없는 활동이에요." };
@@ -300,8 +320,20 @@ function useStoreValue() {
           requestedAt: new Date().toISOString(),
         });
         return { ok: true, message: `'${a.name}' 승인 요청을 보냈어요.` };
-      }),
-    [mutate],
+      });
+      const a = ref.current?.activities.find((x) => x.id === activityId);
+      if (res.ok && a) {
+        notify({
+          to: "parent",
+          title: "승인 요청이 왔어요",
+          body: `해율이가 '${a.name} ${a.criteria}'(${fmt(a.points)}점) 승인을 요청했어요`,
+          url: "/parent",
+          tag: "request",
+        });
+      }
+      return res;
+    },
+    [mutate, notify],
   );
 
   const cancelRequest = useCallback(
@@ -327,8 +359,9 @@ function useStoreValue() {
 
   // ---- 부모님 ----
   const approve = useCallback(
-    (requestId: string): Result =>
-      mutate((d) => {
+    (requestId: string): Result => {
+      const wasActive = ref.current?.goal.status === "active";
+      const res = mutate((d): Result => {
         const r = d.requests.find((x) => x.id === requestId);
         if (!r || r.status !== "pending") return { ok: false, message: "이미 처리된 요청이에요." };
         const award = cappedAward(d, r.date, r.points);
@@ -348,62 +381,107 @@ function useStoreValue() {
         if (award === 0) return { ok: true, message: "하루 한도를 다 채워서 0점으로 승인했어요." };
         if (award < r.points) return { ok: true, message: `한도 때문에 ${fmt(award)}점만 적립했어요.` };
         return { ok: true, message: `+${fmt(award)}점 적립!` };
-      }),
-    [mutate],
+      });
+      const s = ref.current;
+      const r = s?.requests.find((x) => x.id === requestId);
+      if (res.ok && s && r) {
+        const award = r.awardedPoints ?? 0;
+        const today = `(오늘 ${fmt(earnedOn(s, r.date))}/${fmt(s.settings.dailyCap)}점)`;
+        notify({
+          to: "child",
+          title: award > 0 ? `승인! +${fmt(award)}점` : "승인했어요",
+          body: award > 0 ? `${r.activityName} 승인! +${fmt(award)}점 ${today}` : `${r.activityName} 승인 (오늘 한도를 다 채워서 0점) ${today}`,
+          url: "/",
+          tag: `req-${r.id}`,
+        });
+        notifyGoal(wasActive);
+      }
+      return res;
+    },
+    [mutate, notify, notifyGoal],
   );
 
   const reject = useCallback(
-    (requestId: string, reason: string): Result =>
-      mutate((d) => {
+    (requestId: string, reason: string): Result => {
+      const res = mutate((d): Result => {
         const r = d.requests.find((x) => x.id === requestId);
         if (!r || r.status !== "pending") return { ok: false, message: "이미 처리된 요청이에요." };
         r.status = "rejected";
         r.decidedAt = new Date().toISOString();
         r.rejectReason = reason.trim() || undefined;
         return { ok: true, message: "거절했어요." };
-      }),
-    [mutate],
+      });
+      const r = ref.current?.requests.find((x) => x.id === requestId);
+      if (res.ok && r) {
+        notify({
+          to: "child",
+          title: "다시 해 볼까요?",
+          body: `${r.activityName} 요청이 거절됐어요${r.rejectReason ? `: ${r.rejectReason}` : ""}`,
+          url: "/today",
+          tag: `req-${r.id}`,
+        });
+      }
+      return res;
+    },
+    [mutate, notify],
   );
 
   const giveSpecial = useCallback(
-    (points: number, reason: string): Result =>
-      mutate((d) => {
+    (points: number, reason: string): Result => {
+      const wasActive = ref.current?.goal.status === "active";
+      let award = 0;
+      const res = mutate((d): Result => {
         if (points <= 0) return { ok: false, message: "0.1점 이상 입력해 주세요." };
         if (!reason.trim()) return { ok: false, message: "이유를 적어 주세요." };
         const today = todayKey();
-        const award = cappedAward(d, today, points);
+        award = cappedAward(d, today, points);
         if (award <= 0) return { ok: false, message: "오늘은 이미 5점을 다 받았어요." };
         pushLog(d, { date: today, type: "special", points: award, title: "특별 점수", reason: reason.trim() });
         checkAchievement(d);
         return award < points
           ? { ok: true, message: `한도 때문에 ${fmt(award)}점만 적립했어요.` }
           : { ok: true, message: `특별 점수 +${fmt(award)}점!` };
-      }),
-    [mutate],
+      });
+      if (res.ok) {
+        notify({ to: "child", title: `특별 점수 +${fmt(award)}점`, body: reason.trim(), url: "/", tag: "special" });
+        notifyGoal(wasActive);
+      }
+      return res;
+    },
+    [mutate, notify, notifyGoal],
   );
 
   const givePenalty = useCallback(
-    (points: number, reason: string): Result =>
-      mutate((d) => {
+    (points: number, reason: string): Result => {
+      let applied = 0;
+      const res = mutate((d): Result => {
         if (points <= 0) return { ok: false, message: "0.1점 이상 입력해 주세요." };
         if (!reason.trim()) return { ok: false, message: "벌점 이유를 꼭 적어 주세요." };
-        const applied = cappedPenalty(d, points);
+        applied = cappedPenalty(d, points);
         pushLog(d, { date: todayKey(), type: "penalty", points: -applied, title: "벌점", reason: reason.trim() });
         return applied < points
           ? { ok: true, message: `0점 아래로는 내려가지 않아서 ${fmt(applied)}점만 깎았어요.` }
           : { ok: true, message: `벌점 -${fmt(applied)}점을 기록했어요.` };
-      }),
-    [mutate],
+      });
+      if (res.ok) {
+        notify({ to: "child", title: `벌점 −${fmt(applied)}점`, body: reason.trim(), url: "/history", tag: "penalty" });
+      }
+      return res;
+    },
+    [mutate, notify],
   );
 
   const addWarning = useCallback(
-    (reason: string): Result =>
-      mutate((d) => {
+    (reason: string): Result => {
+      const res = mutate((d): Result => {
         if (!reason.trim()) return { ok: false, message: "경고 이유를 적어 주세요." };
         d.warnings.push({ id: uid(), date: todayKey(), reason: reason.trim(), createdAt: new Date().toISOString() });
         return { ok: true, message: "경고를 기록했어요." };
-      }),
-    [mutate],
+      });
+      if (res.ok) notify({ to: "child", title: "⚠️ 경고", body: reason.trim(), url: "/history", tag: "warning" });
+      return res;
+    },
+    [mutate, notify],
   );
 
   const startNewGoal = useCallback(
@@ -491,6 +569,7 @@ function useStoreValue() {
     state,
     auth,
     isFamilyMode: !!sb,
+    supabase: sb,
     userEmail,
     syncError,
     signIn,

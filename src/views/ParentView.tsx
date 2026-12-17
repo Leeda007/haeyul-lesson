@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Check, Lock, Minus, Plus, TriangleAlert, X } from "lucide-react";
 import { useStore, type Result } from "@/lib/store";
 import { useToast } from "@/components/Toast";
+import { PushSettings } from "@/components/PushSettings";
 import { earnedOn, fmt, parsePoints, remainingCap, totalPoints, won } from "@/lib/points";
 import { WEEKDAYS, formatDateLabel, formatTime, todayKey } from "@/lib/date";
 import { play } from "@/lib/sound";
@@ -542,12 +543,8 @@ function SettingsTab() {
       </section>
 
       <section className="card p-5">
-        <h3 className="text-[17px] font-bold">알림</h3>
-        <p className="mt-1 text-[14px] text-muted">
-          {isFamilyMode
-            ? "가족 기기끼리 기록이 바로 맞춰져요. 휴대폰 푸시 알림은 다음 단계에서 켜져요."
-            : "지금은 이 기기에만 저장하는 혼자 모드예요. 휴대폰 알림은 다음 단계에서 켜져요."}
-        </p>
+        <h3 className="text-[17px] font-bold">이 기기 알림</h3>
+        <PushSettings />
       </section>
 
       <section className="card flex flex-col gap-2 p-5">

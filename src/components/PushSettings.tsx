@@ -1,0 +1,146 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Bell, BellOff, Share, Smartphone } from "lucide-react";
+import { useStore } from "@/lib/store";
+import { useToast } from "@/components/Toast";
+import {
+  currentSubscription,
+  disablePush,
+  enablePush,
+  pushSupport,
+  savedRole,
+  sendPush,
+  type PushRole,
+  type PushSupport,
+} from "@/lib/push";
+
+const ROLE_LABEL: Record<PushRole, string> = { parent: "부모님 기기", child: "해율이 기기" };
+const ROLE_HINT: Record<PushRole, string> = {
+  parent: "승인 요청이 오면 알려 줘요",
+  child: "승인·거절, 특별 점수, 벌점·경고를 알려 줘요",
+};
+
+/** 부모님 설정 → 이 기기 알림 켜기/끄기 */
+export function PushSettings() {
+  const { isFamilyMode, supabase } = useStore();
+  const toast = useToast();
+  const [support, setSupport] = useState<PushSupport | null>(null);
+  const [role, setRole] = useState<PushRole | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void currentSubscription().then((sub) => {
+      if (!alive) return;
+      setSupport(pushSupport());
+      setRole(sub ? savedRole() : null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (!isFamilyMode || !supabase) {
+    return (
+      <p className="mt-1 text-[14px] text-muted">지금은 이 기기에만 저장하는 혼자 모드라서 알림을 쓸 수 없어요.</p>
+    );
+  }
+  if (support === null) return <p className="mt-1 text-[14px] text-muted">확인하는 중…</p>;
+  if (support === "no-config") {
+    return <p className="mt-1 text-[14px] text-muted">알림 설정값이 아직 없어요. 서버 설정을 확인해 주세요.</p>;
+  }
+  if (support === "ios-install") {
+    return (
+      <div className="mt-2 rounded-xl bg-[#EEF1F5] p-3 text-[14px] leading-relaxed">
+        <p className="flex items-center gap-1 font-bold">
+          <Smartphone size={16} /> 아이폰·아이패드는 먼저 홈 화면에 추가해 주세요
+        </p>
+        <ol className="mt-1 list-decimal pl-5 text-muted">
+          <li>
+            Safari 아래쪽 <Share size={14} className="inline align-[-2px]" /> 공유 버튼 → <b>홈 화면에 추가</b>
+          </li>
+          <li>홈 화면에 생긴 아이콘으로 앱을 열기</li>
+          <li>다시 여기로 와서 알림 켜기</li>
+        </ol>
+      </div>
+    );
+  }
+  if (support === "unsupported") {
+    return <p className="mt-1 text-[14px] text-muted">이 브라우저는 알림을 받을 수 없어요. Chrome이나 Safari를 써 주세요.</p>;
+  }
+
+  const turnOn = async (r: PushRole) => {
+    setBusy(true);
+    const err = await enablePush(supabase, r);
+    setBusy(false);
+    if (err) return toast(err, "error");
+    setRole(r);
+    toast(`이 기기를 ${ROLE_LABEL[r]}로 등록했어요.`, "ok");
+  };
+
+  const turnOff = async () => {
+    setBusy(true);
+    await disablePush(supabase);
+    setBusy(false);
+    setRole(null);
+    toast("이 기기 알림을 껐어요.", "info");
+  };
+
+  const test = async () => {
+    if (!role) return;
+    setBusy(true);
+    const sent = await sendPush(
+      supabase,
+      { to: role, title: "알림 테스트", body: `${ROLE_LABEL[role]} 알림이 잘 와요!`, url: "/parent?tab=settings", tag: "test" },
+      true,
+    );
+    setBusy(false);
+    toast(sent > 0 ? "테스트 알림을 보냈어요." : "알림을 보내지 못했어요. 잠시 후 다시 해 주세요.", sent > 0 ? "ok" : "error");
+  };
+
+  if (role) {
+    return (
+      <div className="mt-2">
+        <p className="flex items-center gap-2 text-[15px] font-bold text-mint-dark">
+          <Bell size={18} /> 이 기기: {ROLE_LABEL[role]} 알림 켜짐
+        </p>
+        <p className="mt-0.5 text-[13px] text-muted">{ROLE_HINT[role]}</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button type="button" disabled={busy} onClick={test} className="h-11 rounded-xl bg-navy font-bold text-white disabled:opacity-50">
+            테스트 알림
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={turnOff}
+            className="flex h-11 items-center justify-center gap-1 rounded-xl border border-chrome bg-white font-bold text-muted disabled:opacity-50"
+          >
+            <BellOff size={16} /> 알림 끄기
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-2">
+      <p className="text-[14px] text-muted">이 기기는 누구의 기기인가요? 고르면 알림 허용 창이 떠요.</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {(["parent", "child"] as const).map((r) => (
+          <button
+            key={r}
+            type="button"
+            disabled={busy}
+            onClick={() => turnOn(r)}
+            className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-chrome bg-white px-2 py-3 font-bold disabled:opacity-50"
+          >
+            <Bell size={18} className="text-mint-dark" />
+            {ROLE_LABEL[r]}
+            <span className="text-center text-[11px] font-semibold text-muted">{ROLE_HINT[r]}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
