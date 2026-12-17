@@ -12,6 +12,10 @@ export interface Activity {
   kind: ActivityKind;
   order: number;
   active: boolean;
+  /** 필수 숙제 주기 (없으면 매일). 주 1회 숙제는 "오늘 필수 미션 완료" 판단에서 빠진다 */
+  frequency?: "daily" | "weekly";
+  /** 이 요일에만 나온다 (0=일 … 6=토). 없으면 매일 */
+  days?: number[];
 }
 
 export type GoalStatus = "active" | "achieved";

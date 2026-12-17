@@ -5,7 +5,7 @@ import { Check, Lock, Minus, Plus, TriangleAlert, X } from "lucide-react";
 import { useStore, type Result } from "@/lib/store";
 import { useToast } from "@/components/Toast";
 import { earnedOn, fmt, parsePoints, remainingCap, totalPoints, won } from "@/lib/points";
-import { formatDateLabel, formatTime, todayKey } from "@/lib/date";
+import { WEEKDAYS, formatDateLabel, formatTime, todayKey } from "@/lib/date";
 import { play } from "@/lib/sound";
 import { uid } from "@/lib/defaults";
 import type { Activity } from "@/lib/types";
@@ -413,6 +413,30 @@ function ActivityRow({ a }: { a: Activity }) {
           <span className="flex items-center justify-center text-[13px] text-muted">필수</span>
         )}
       </div>
+      {a.kind === "mandatory" && (
+        <div className="mt-2 flex items-center gap-1">
+          <span className="mr-1 text-[12px] font-semibold text-muted">요일</span>
+          {WEEKDAYS.map((w, i) => {
+            const on = !a.days || a.days.length === 0 || a.days.includes(i);
+            return (
+              <button
+                key={w}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  const cur = a.days && a.days.length > 0 ? a.days : [0, 1, 2, 3, 4, 5, 6];
+                  const next = on ? cur.filter((d) => d !== i) : [...cur, i].sort();
+                  if (next.length === 0) return toast("요일을 하루 이상 골라 주세요.", "error");
+                  show(saveActivity({ ...a, days: next.length === 7 ? undefined : next }));
+                }}
+                className={`h-8 w-8 rounded-lg text-[12px] font-bold ${on ? "bg-navy text-white" : "bg-[#EEF1F5] text-chrome-dark"}`}
+              >
+                {w}
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="mt-2 flex justify-end gap-2">
         <button type="button" className="h-9 rounded-lg px-3 text-[13px] font-bold text-muted" onClick={() => show(saveActivity({ ...a, active: !a.active }))}>
           {a.active ? "숨기기" : "다시 보이기"}
@@ -439,7 +463,7 @@ function ActivityRow({ a }: { a: Activity }) {
 }
 
 function SettingsTab() {
-  const { state, saveActivity, setDailyCap, changePin, resetAll, lock } = useStore();
+  const { state, saveActivity, setDailyCap, changePin, resetAll, lock, isFamilyMode, userEmail, signOut } = useStore();
   const show = useResultToast();
   const toast = useToast();
   const [cap, setCap] = useState(fmt(state.settings.dailyCap));
@@ -519,17 +543,32 @@ function SettingsTab() {
 
       <section className="card p-5">
         <h3 className="text-[17px] font-bold">알림</h3>
-        <p className="mt-1 text-[14px] text-muted">휴대폰 알림은 서버를 연결하는 다음 단계에서 켜져요. 지금은 하단 메뉴의 승인 대기 숫자로 확인해 주세요.</p>
+        <p className="mt-1 text-[14px] text-muted">
+          {isFamilyMode
+            ? "가족 기기끼리 기록이 바로 맞춰져요. 휴대폰 푸시 알림은 다음 단계에서 켜져요."
+            : "지금은 이 기기에만 저장하는 혼자 모드예요. 휴대폰 알림은 다음 단계에서 켜져요."}
+        </p>
       </section>
 
       <section className="card flex flex-col gap-2 p-5">
         <button type="button" onClick={lock} className="h-12 rounded-xl border border-chrome bg-white font-bold">
           부모님 모드 잠그기
         </button>
+        {isFamilyMode && (
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm("이 기기에서 가족 계정 로그아웃할까요? 기록은 서버에 그대로 남아요.")) void signOut();
+            }}
+            className="h-12 rounded-xl border border-chrome bg-white font-bold text-muted"
+          >
+            이 기기 로그아웃{userEmail ? ` (${userEmail})` : ""}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
-            if (window.confirm("이 기기의 모든 기록을 지우고 처음(13점)부터 다시 시작할까요? 되돌릴 수 없어요.")) {
+            if (window.confirm(`${isFamilyMode ? "모든 기기의" : "이 기기의"} 모든 기록을 지우고 처음(13점)부터 다시 시작할까요? 되돌릴 수 없어요.`)) {
               resetAll();
               toast("처음 상태로 되돌렸어요.", "info");
             }

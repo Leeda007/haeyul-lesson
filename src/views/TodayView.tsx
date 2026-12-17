@@ -21,6 +21,7 @@ import { useToast } from "@/components/Toast";
 import { earnedOn, fmt, remainingCap } from "@/lib/points";
 import { formatDateLabel, formatTime, todayKey } from "@/lib/date";
 import { play } from "@/lib/sound";
+import { homeworkDone, homeworkFor, requiredOn } from "@/lib/activities";
 
 const QUEST_ICONS: Record<string, LucideIcon> = {
   "ar-epoly": BookMarked,
@@ -42,10 +43,11 @@ export default function TodayView() {
   const capLeft = remainingCap(state, today);
   const done = new Set(state.homework[today] ?? []);
 
-  const mandatory = state.activities.filter((a) => a.kind === "mandatory" && a.active).sort((a, b) => a.order - b.order);
+  const mandatory = homeworkFor(state, today);
   const activities = state.activities.filter((a) => a.kind === "point" && a.active).sort((a, b) => a.order - b.order);
   const todayRequests = state.requests.filter((r) => r.date === today).sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
-  const missionDone = mandatory.length > 0 && mandatory.every((a) => done.has(a.id));
+  const missionDone = homeworkDone(state, today);
+  const noDailyToday = requiredOn(state, today).length === 0;
 
   const onRequest = (id: string) => {
     const r = requestActivity(id);
@@ -88,7 +90,9 @@ export default function TodayView() {
           <h3 className="flex items-center gap-1.5 text-[17px] font-extrabold">
             <ShieldCheck size={20} className="text-navy" /> 필수 미션
           </h3>
-          {missionDone ? (
+          {noDailyToday ? (
+            <span className="text-[12px] font-semibold text-muted">오늘은 Poly 숙제 없는 날</span>
+          ) : missionDone ? (
             <span className="font-game holo rounded-full px-2.5 py-1 text-[10px] font-black text-navy">COMPLETE</span>
           ) : (
             <span className="text-[12px] font-semibold text-muted">점수 없음 · 꼭 하기</span>
@@ -117,7 +121,10 @@ export default function TodayView() {
                       {on && <Check size={14} strokeWidth={3.5} />}
                     </span>
                   </span>
-                  <span className={`text-[15px] font-bold ${on ? "text-mint-dark" : ""}`}>{a.name}</span>
+                  <span className="flex flex-col">
+                    <span className={`text-[15px] font-bold leading-tight ${on ? "text-mint-dark" : ""}`}>{a.name}</span>
+                    {a.criteria && a.criteria !== "필수" && <span className="text-[11px] font-semibold text-muted">{a.criteria}</span>}
+                  </span>
                 </button>
               </li>
             );

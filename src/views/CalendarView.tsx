@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { useStore } from "@/lib/store";
+import { homeworkDone, homeworkFor } from "@/lib/activities";
 import { earnedOn, fmt, fmtSigned, penaltyOn } from "@/lib/points";
 import { WEEKDAYS, daysInMonth, formatDateLabel, makeKey, parseKey, todayKey, weekdayOf } from "@/lib/date";
 
@@ -14,7 +15,6 @@ export default function CalendarView() {
   const [selected, setSelected] = useState(today);
 
   const cap = state.settings.dailyCap;
-  const mandatoryIds = state.activities.filter((a) => a.kind === "mandatory" && a.active).map((a) => a.id);
   const first = makeKey(ym.y, ym.m, 1);
   const lead = weekdayOf(first);
   const days = daysInMonth(ym.y, ym.m);
@@ -39,7 +39,7 @@ export default function CalendarView() {
   const dayLogs = state.logs.filter((l) => l.date === selected).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const dayWarnings = state.warnings.filter((w) => w.date === selected);
   const dayHw = new Set(state.homework[selected] ?? []);
-  const mandatory = state.activities.filter((a) => a.kind === "mandatory" && a.active);
+  const mandatory = homeworkFor(state, selected);
 
   return (
     <div className="flex flex-col gap-4">
@@ -70,7 +70,8 @@ export default function CalendarView() {
             const { d } = parseKey(key);
             const e = earnedOn(state, key);
             const minus = penaltyOn(state, key) < 0 || state.warnings.some((w) => w.date === key);
-            const hwDone = mandatoryIds.length > 0 && mandatoryIds.every((id) => state.homework[key]?.includes(id));
+            // 그날 해야 하는 매일 숙제를 다 했으면 점 (주 1회 일기 제외, Poly 숙제는 화·목만)
+            const hwDone = homeworkDone(state, key);
             const isToday = key === today;
             const isSel = key === selected;
             return (

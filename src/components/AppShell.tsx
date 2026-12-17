@@ -1,8 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Volume2, VolumeX } from "lucide-react";
-import { StoreProvider, useStore, useStoreLoading } from "@/lib/store";
+import { CloudOff, Volume2, VolumeX } from "lucide-react";
+import { StoreProvider, useStore, useStoreStatus } from "@/lib/store";
+import Login from "./Login";
 import { ToastProvider } from "./Toast";
 import BottomNav from "./BottomNav";
 import Celebration from "./Celebration";
@@ -31,19 +32,25 @@ function Header() {
 }
 
 function Inner({ children }: { children: ReactNode }) {
-  const loading = useStoreLoading();
-  if (loading) {
+  const { auth, ready } = useStoreStatus();
+  if (auth === "signed-out") return <Login />;
+  if (auth === "checking" || !ready) {
     return <div className="flex min-h-screen items-center justify-center text-muted">불러오는 중…</div>;
   }
   return <Ready>{children}</Ready>;
 }
 
 function Ready({ children }: { children: ReactNode }) {
-  const { state, markCelebrationSeen } = useStore();
+  const { state, markCelebrationSeen, syncError } = useStore();
   const showCelebration = state.goal.status === "achieved" && state.celebrationSeenFor !== state.goal.id;
   return (
     <>
       <Header />
+      {syncError && (
+        <div className="sticky top-[58px] z-20 mx-auto flex max-w-2xl items-center gap-2 bg-danger px-4 py-2 text-[13px] font-semibold text-white" role="alert">
+          <CloudOff size={16} /> {syncError}
+        </div>
+      )}
       <main className="mx-auto max-w-2xl px-4 pb-32 pt-4">{children}</main>
       <BottomNav />
       {showCelebration && <Celebration onClose={markCelebrationSeen} />}

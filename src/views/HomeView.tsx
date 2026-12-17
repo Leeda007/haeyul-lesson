@@ -11,6 +11,7 @@ import { earnedOn, fmt, fmtSigned, progress, totalPoints, won } from "@/lib/poin
 import { badges, checkpoints, currentStreak, riderLevel } from "@/lib/game";
 import { formatDateLabel, todayKey } from "@/lib/date";
 import { play } from "@/lib/sound";
+import { homeworkFor } from "@/lib/activities";
 import { useCountUp } from "@/lib/useCountUp";
 
 const SEEN_KEY = "haeyul-homework-calendar:lastSeen";
@@ -31,7 +32,7 @@ export default function HomeView() {
   const earned = earnedOn(state, today);
   const cap = state.settings.dailyCap;
   const pending = state.requests.filter((r) => r.status === "pending");
-  const mandatory = state.activities.filter((a) => a.kind === "mandatory" && a.active);
+  const mandatory = homeworkFor(state, today);
   const doneHw = new Set(state.homework[today] ?? []);
   const lv = riderLevel(state);
   const streak = currentStreak(state);
