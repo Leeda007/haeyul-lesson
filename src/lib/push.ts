@@ -98,22 +98,35 @@ export interface PushMessage {
   tag?: string;
 }
 
+export interface PushResult {
+  sent: number;
+  /** 실패했을 때 사람이 읽을 수 있는 이유 */
+  error?: string;
+}
+
 /** 다른 가족 기기에 알림을 보낸다 (이 기기는 빼고). 실패해도 앱 사용에는 영향이 없다 */
-export async function sendPush(sb: SupabaseClient, msg: PushMessage, includeSelf = false): Promise<number> {
+export async function sendPush(sb: SupabaseClient, msg: PushMessage, includeSelf = false): Promise<PushResult> {
   try {
     const { data } = await sb.auth.getSession();
     const token = data.session?.access_token;
-    if (!token) return 0;
+    if (!token) return { sent: 0, error: "로그인 정보가 없어요. 다시 로그인해 주세요." };
     const own = await currentSubscription();
     const res = await fetch("/api/push", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ ...msg, exclude: includeSelf ? undefined : own?.endpoint }),
     });
-    if (!res.ok) return 0;
-    const out = (await res.json()) as { sent?: number };
-    return out.sent ?? 0;
-  } catch {
-    return 0;
+    const out = (await res.json().catch(() => ({}))) as {
+      sent?: number;
+      devices?: number;
+      failures?: string[];
+      error?: string;
+    };
+    if (!res.ok) return { sent: 0, error: `서버 오류 (${res.status}) ${out.error ?? ""}`.trim() };
+    if (!out.devices) return { sent: 0, error: "알림을 받을 기기가 등록되어 있지 않아요." };
+    if (!out.sent) return { sent: 0, error: `보내기 실패: ${out.failures?.[0] ?? "알 수 없음"}` };
+    return { sent: out.sent };
+  } catch (e) {
+    return { sent: 0, error: `연결 오류: ${String(e).slice(0, 80)}` };
   }
 }

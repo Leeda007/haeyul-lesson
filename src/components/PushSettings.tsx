@@ -28,6 +28,7 @@ export function PushSettings() {
   const [support, setSupport] = useState<PushSupport | null>(null);
   const [role, setRole] = useState<PushRole | null>(null);
   const [busy, setBusy] = useState(false);
+  const [lastError, setLastError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -90,13 +91,24 @@ export function PushSettings() {
   const test = async () => {
     if (!role) return;
     setBusy(true);
-    const sent = await sendPush(
+    const sub = await currentSubscription();
+    if (!sub) {
+      setBusy(false);
+      setRole(null);
+      return toast("이 기기의 알림 등록이 사라졌어요. 다시 켜 주세요.", "error");
+    }
+    const r = await sendPush(
       supabase,
       { to: role, title: "알림 테스트", body: `${ROLE_LABEL[role]} 알림이 잘 와요!`, url: "/parent?tab=settings", tag: "test" },
       true,
     );
     setBusy(false);
-    toast(sent > 0 ? "테스트 알림을 보냈어요." : "알림을 보내지 못했어요. 잠시 후 다시 해 주세요.", sent > 0 ? "ok" : "error");
+    if (r.sent > 0) {
+      toast(`테스트 알림을 보냈어요 (${r.sent}대). 몇 초 안에 안 오면 휴대폰 알림 설정을 확인해 주세요.`, "ok");
+    } else {
+      setLastError(r.error ?? "알 수 없는 오류");
+      toast(r.error ?? "알림을 보내지 못했어요.", "error");
+    }
   };
 
   if (role) {
@@ -119,6 +131,12 @@ export function PushSettings() {
             <BellOff size={16} /> 알림 끄기
           </button>
         </div>
+        {lastError && (
+          <p className="mt-2 break-all rounded-lg bg-[#FDECEC] p-2 text-[12px] text-[#B42318]">마지막 오류: {lastError}</p>
+        )}
+        <p className="mt-2 text-[11px] text-muted">
+          알림 권한: {typeof Notification !== "undefined" ? Notification.permission : "없음"}
+        </p>
       </div>
     );
   }

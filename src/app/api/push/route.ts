@@ -58,6 +58,7 @@ export async function POST(request: Request) {
 
   let sent = 0;
   const gone: string[] = [];
+  const failures: string[] = [];
   await Promise.all(
     targets.map(async (s) => {
       try {
@@ -67,12 +68,21 @@ export async function POST(request: Request) {
         });
         sent++;
       } catch (e) {
-        const status = (e as { statusCode?: number }).statusCode;
+        const err = e as { statusCode?: number; body?: string; message?: string };
+        const status = err.statusCode;
         if (status === 404 || status === 410) gone.push(s.endpoint); // 더 이상 없는 기기
+        const host = (() => {
+          try {
+            return new URL(s.endpoint).host;
+          } catch {
+            return "?";
+          }
+        })();
+        failures.push(`${host} ${status ?? ""} ${String(err.body || err.message || "").slice(0, 120)}`.trim());
       }
     }),
   );
   if (gone.length) await sb.from("push_subscription").delete().in("endpoint", gone);
 
-  return Response.json({ sent, removed: gone.length });
+  return Response.json({ sent, devices: targets.length, removed: gone.length, failures });
 }
