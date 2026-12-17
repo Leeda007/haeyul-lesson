@@ -18,10 +18,27 @@ interface Body {
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const VAPID_PUBLIC = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-const VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY;
+/** 환경 변수에 실수로 들어간 따옴표·공백·"이름=" 부분을 걷어낸다 */
+function cleanKey(v: string | undefined, name: string): string | undefined {
+  if (!v) return undefined;
+  let k = v.trim();
+  if (k.startsWith(`${name}=`)) k = k.slice(name.length + 1).trim();
+  k = k.replace(/^["']|["']$/g, "").trim();
+  return k || undefined;
+}
+
+const VAPID_PUBLIC = cleanKey(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY, "NEXT_PUBLIC_VAPID_PUBLIC_KEY");
+const VAPID_PRIVATE = cleanKey(process.env.VAPID_PRIVATE_KEY, "VAPID_PRIVATE_KEY");
 
 export async function POST(request: Request) {
+  try {
+    return await handle(request);
+  } catch (e) {
+    return Response.json({ error: `서버 처리 중 오류: ${String((e as Error)?.message ?? e).slice(0, 160)}` }, { status: 500 });
+  }
+}
+
+async function handle(request: Request): Promise<Response> {
   if (!SUPABASE_URL || !SUPABASE_KEY || !VAPID_PUBLIC || !VAPID_PRIVATE) {
     return Response.json({ error: "알림 설정값이 없어요." }, { status: 503 });
   }
@@ -50,9 +67,19 @@ export async function POST(request: Request) {
   let query = sb.from("push_subscription").select("endpoint, p256dh, auth").eq("owner", userData.user.id);
   if (to !== "all") query = query.eq("role", to);
   const { data: subs, error } = await query;
-  if (error) return Response.json({ error: "기기 목록을 읽지 못했어요." }, { status: 500 });
+  if (error) return Response.json({ error: `기기 목록을 읽지 못했어요: ${error.message}` }, { status: 500 });
 
-  setVapidDetails("https://haeyul-lesson.vercel.app", VAPID_PUBLIC, VAPID_PRIVATE);
+  try {
+    setVapidDetails("https://haeyul-lesson.vercel.app", VAPID_PUBLIC!, VAPID_PRIVATE!);
+  } catch (e) {
+    // 키 값 자체는 보여 주지 않고, 길이만 알려 준다
+    return Response.json(
+      {
+        error: `알림 키 형식이 맞지 않아요 (공개 키 ${VAPID_PUBLIC!.length}자, 비밀 키 ${VAPID_PRIVATE!.length}자): ${String((e as Error).message).slice(0, 120)}`,
+      },
+      { status: 500 },
+    );
+  }
   const payload = JSON.stringify({ title, body: text, url, tag: body.tag });
   const targets = (subs ?? []).filter((s) => s.endpoint !== body.exclude);
 
