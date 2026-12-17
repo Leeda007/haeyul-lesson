@@ -19,19 +19,19 @@ export default function BottomNav() {
   ];
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-chrome bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
-      <ul className="mx-auto flex max-w-2xl">
+    <nav className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+      <ul className="mx-auto flex max-w-md rounded-[22px] bg-navy/95 p-1.5 shadow-[0_12px_30px_-10px_rgba(14,23,48,0.7)] ring-1 ring-white/10 backdrop-blur">
         {items.map(({ href, label, Icon, badge }) => {
           const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
             <li key={href} className="flex-1">
               <Link
                 href={href}
-                className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[12px] font-semibold ${
-                  active ? "text-navy" : "text-chrome-dark"
+                className={`relative flex h-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-bold transition ${
+                  active ? "bg-white/10 text-[#5eead4]" : "text-white/55"
                 }`}
               >
-                <span className={`flex h-8 w-12 items-center justify-center rounded-full ${active ? "bg-mint-soft text-mint-dark" : ""}`}>
+                <span className={`flex h-7 w-10 items-center justify-center ${active ? "drop-shadow-[0_0_8px_rgba(46,196,182,0.8)]" : ""}`}>
                   <Icon size={22} strokeWidth={2.2} aria-hidden />
                 </span>
                 {label}

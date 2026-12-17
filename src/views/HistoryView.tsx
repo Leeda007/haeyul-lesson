@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { fmt, fmtSigned, totalPoints } from "@/lib/points";
+import { badges, bestStreak, riderLevel } from "@/lib/game";
+import BadgeIcon from "@/components/BadgeIcon";
 import { formatDateLabel, formatTime } from "@/lib/date";
 
 type Filter = "all" | "earn" | "special" | "penalty" | "warning";
@@ -20,6 +22,7 @@ type Row = { id: string; date: string; at: string; kind: Exclude<Filter, "all">;
 export default function HistoryView() {
   const { state } = useStore();
   const [filter, setFilter] = useState<Filter>("all");
+  const allBadges = badges(state);
 
   const rows: Row[] = [
     ...state.logs
@@ -35,15 +38,35 @@ export default function HistoryView() {
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="card flex items-center justify-between p-5">
-        <div>
-          <p className="text-sm font-semibold text-muted">지금 총점</p>
-          <p className="num text-3xl font-extrabold">{fmt(totalPoints(state))}점</p>
+      <section className="stage grid grid-cols-3 gap-2 p-4 text-center">
+        <div className="glass relative rounded-2xl py-3">
+          <p className="text-[11px] font-semibold text-white/60">총점</p>
+          <p className="font-game text-[22px] font-black neon">{fmt(totalPoints(state))}</p>
         </div>
-        <div className="text-right text-[13px] text-muted">
-          <p>시작 점수 {fmt(state.goal.startPoints)}점</p>
-          <p>경고 {state.warnings.length}회</p>
+        <div className="glass relative rounded-2xl py-3">
+          <p className="text-[11px] font-semibold text-white/60">라이더 레벨</p>
+          <p className="font-game text-[22px] font-black">{riderLevel(state).level}</p>
         </div>
+        <div className="glass relative rounded-2xl py-3">
+          <p className="text-[11px] font-semibold text-white/60">최고 연속</p>
+          <p className="font-game text-[22px] font-black">{bestStreak(state)}<span className="text-[12px] text-white/60">일</span></p>
+        </div>
+      </section>
+
+      <section className="card p-5">
+        <h3 className="text-[17px] font-extrabold">
+          업적 <span className="font-game text-[14px] text-mint-dark">{allBadges.filter((b) => b.unlocked).length}/{allBadges.length}</span>
+        </h3>
+        <ul className="mt-3 grid grid-cols-4 gap-x-2 gap-y-4">
+          {allBadges.map((b) => (
+            <li key={b.id} className="flex flex-col items-center gap-1 text-center">
+              <BadgeIcon badge={b} size={58} />
+              <span className={`text-[12px] font-extrabold leading-tight ${b.unlocked ? "" : "text-chrome-dark"}`}>{b.name}</span>
+              <span className="text-[10px] leading-tight text-muted">{b.desc}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-[12px] text-muted">시작 점수 {fmt(state.goal.startPoints)}점 · 경고 {state.warnings.length}회</p>
       </section>
 
       <div className="flex gap-2 overflow-x-auto pb-1">

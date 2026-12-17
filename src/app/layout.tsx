@@ -1,5 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { Orbitron } from "next/font/google";
 import "./globals.css";
+
+// 점수·레벨 숫자용 게임 글꼴 (영문·숫자 전용, 한글은 Pretendard)
+const orbitron = Orbitron({ subsets: ["latin"], weight: ["600", "800", "900"], variable: "--font-orbitron" });
 import AppShell from "@/components/AppShell";
 
 export const metadata: Metadata = {
@@ -16,7 +20,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ko" className="h-full antialiased">
+    <html lang="ko" className={`${orbitron.variable} h-full antialiased`}>
       <head>
         <link
           rel="stylesheet"
