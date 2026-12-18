@@ -2,7 +2,32 @@
 
 // 효과음은 파일 없이 Web Audio로 직접 합성한다 (저작권 걱정 없음).
 
-export type SoundName = "whoosh" | "coin" | "fanfare" | "boing" | "victory" | "tap";
+export type SoundName = "whoosh" | "coin" | "fanfare" | "boing" | "victory" | "tap" | "nav";
+
+// ---- 이 기기의 소리 설정 (가족끼리 공유하지 않음: 아빠 휴대폰에서 꺼도 해율이 태블릿은 그대로) ----
+export type AudioPref = "effects" | "music";
+const PREF_KEY: Record<AudioPref, string> = {
+  effects: "haeyul-homework-calendar:sfx",
+  music: "haeyul-homework-calendar:music",
+};
+const listeners = new Set<() => void>();
+
+export function getAudioPref(p: AudioPref): boolean {
+  if (typeof window === "undefined") return true;
+  return localStorage.getItem(PREF_KEY[p]) !== "off"; // 처음에는 둘 다 켜짐
+}
+
+export function setAudioPref(p: AudioPref, on: boolean) {
+  localStorage.setItem(PREF_KEY[p], on ? "on" : "off");
+  listeners.forEach((l) => l());
+}
+
+export function subscribeAudioPrefs(l: () => void) {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
 
 let ctx: AudioContext | null = null;
 
@@ -60,13 +85,20 @@ function noiseWhoosh(ac: AudioContext, start: number, dur: number) {
 }
 
 export function play(name: SoundName, enabled = true) {
-  if (!enabled) return;
+  if (!enabled || !getAudioPref("effects")) return;
   const ac = audio();
   if (!ac) return;
   const t = ac.currentTime + 0.01;
   switch (name) {
     case "tap":
-      tone(ac, 660, t, 0.06, { type: "triangle", gain: 0.08 });
+      // 맑고 짧은 "틱"
+      tone(ac, 1180, t, 0.05, { type: "sine", gain: 0.07, slideTo: 1560 });
+      tone(ac, 2360, t, 0.03, { type: "triangle", gain: 0.02 });
+      break;
+    case "nav":
+      // 탭 이동: 두 음이 살짝 올라감
+      tone(ac, 784, t, 0.07, { type: "sine", gain: 0.06 });
+      tone(ac, 1175, t + 0.055, 0.1, { type: "sine", gain: 0.06 });
       break;
     case "whoosh":
       noiseWhoosh(ac, t, 0.35);

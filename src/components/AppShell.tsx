@@ -1,30 +1,86 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { CloudOff, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { CloudOff, Music, Music2, Volume2, VolumeX } from "lucide-react";
+import { getAudioPref, play, setAudioPref, subscribeAudioPrefs, type AudioPref } from "@/lib/sound";
+import { isMusicPlaying, startMusic, stopMusic } from "@/lib/music";
 import { StoreProvider, useStore, useStoreStatus } from "@/lib/store";
 import Login from "./Login";
 import { ToastProvider } from "./Toast";
 import BottomNav from "./BottomNav";
 import Celebration from "./Celebration";
 
+function useAudioPref(p: AudioPref) {
+  return useSyncExternalStore(subscribeAudioPrefs, () => getAudioPref(p), () => true);
+}
+
+/** 배경음악 재생과 모든 버튼 효과음 (이 기기 설정을 따름) */
+function useAppAudio() {
+  const music = useAudioPref("music");
+
+  useEffect(() => {
+    // 브라우저는 화면을 한 번 누른 뒤에만 소리를 낼 수 있어서, 첫 터치에 음악을 시작한다
+    let touched = false;
+    const onDown = (e: PointerEvent) => {
+      touched = true;
+      if (getAudioPref("music") && !isMusicPlaying() && !document.hidden) startMusic();
+      const el = (e.target as Element | null)?.closest("button, a, [role='button'], input[type='checkbox']");
+      if (!el || (el as HTMLButtonElement).disabled || el.closest("[data-sfx='off']")) return;
+      play(el.closest("nav") ? "nav" : "tap");
+    };
+    const onVisible = () => {
+      if (document.hidden) stopMusic();
+      else if (touched && getAudioPref("music")) startMusic();
+    };
+    document.addEventListener("pointerdown", onDown, { capture: true });
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, { capture: true });
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!music) stopMusic();
+  }, [music]);
+}
+
 function Header() {
-  const { state, setSound } = useStore();
-  const on = state.settings.sound;
+  const effects = useAudioPref("effects");
+  const music = useAudioPref("music");
   return (
     <header className="sticky top-0 z-30 bg-navy/95 text-white backdrop-blur">
       <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
         <h1 className="text-[17px] font-bold tracking-tight">
           해율이의 <span className="holo-text-light">홈워크 캘린더</span>
         </h1>
-        <button
-          type="button"
-          onClick={() => setSound(!on)}
-          className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10"
-          aria-label={on ? "효과음 끄기" : "효과음 켜기"}
-        >
-          {on ? <Volume2 size={22} /> : <VolumeX size={22} className="opacity-60" />}
-        </button>
+        <div className="flex items-center" data-sfx="off">
+          <button
+            type="button"
+            onClick={() => {
+              setAudioPref("music", !music);
+              if (!music) startMusic();
+            }}
+            className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10"
+            aria-label={music ? "배경음악 끄기" : "배경음악 켜기"}
+            aria-pressed={music}
+          >
+            {music ? <Music size={20} /> : <Music2 size={20} className="opacity-40" />}
+            {!music && <span className="absolute h-[2px] w-6 rotate-45 rounded bg-white/70" aria-hidden />}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setAudioPref("effects", !effects);
+              if (!effects) play("tap");
+            }}
+            className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10"
+            aria-label={effects ? "효과음 끄기" : "효과음 켜기"}
+            aria-pressed={effects}
+          >
+            {effects ? <Volume2 size={22} /> : <VolumeX size={22} className="opacity-60" />}
+          </button>
+        </div>
       </div>
       <div className="holo h-[2px] opacity-80" />
     </header>
@@ -43,6 +99,7 @@ function Inner({ children }: { children: ReactNode }) {
 function Ready({ children }: { children: ReactNode }) {
   const { state, markCelebrationSeen, syncError } = useStore();
   const showCelebration = state.goal.status === "achieved" && state.celebrationSeenFor !== state.goal.id;
+  useAppAudio();
   return (
     <>
       <Header />
