@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Lock, Minus, Plus, TriangleAlert, X } from "lucide-react";
+import { Check, Lock, Minus, Plus, Trash2, TriangleAlert, Undo2, X } from "lucide-react";
 import { useStore, type Result } from "@/lib/store";
 import { useToast } from "@/components/Toast";
 import { PushSettings } from "@/components/PushSettings";
@@ -102,9 +102,10 @@ function useResultToast() {
 }
 
 function ApproveTab() {
-  const { state, approve, reject } = useStore();
+  const { state, approve, reject, undoDecision } = useStore();
   const show = useResultToast();
   const [rejecting, setRejecting] = useState<string | null>(null);
+  const [undoing, setUndoing] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const pending = state.requests.filter((r) => r.status === "pending").sort((a, b) => a.requestedAt.localeCompare(b.requestedAt));
   const recent = state.requests
@@ -183,13 +184,54 @@ function ApproveTab() {
           <h3 className="text-[15px] font-bold text-muted">최근 처리한 요청</h3>
           <ul className="mt-2 divide-y divide-chrome/60">
             {recent.map((r) => (
-              <li key={r.id} className="flex items-center justify-between py-2 text-[14px]">
-                <span>
-                  {r.activityName} <span className="text-muted">· {formatDateLabel(r.date)}</span>
-                </span>
-                <span className={`font-bold ${r.status === "approved" ? "text-mint-dark" : "text-danger"}`}>
-                  {r.status === "approved" ? `+${fmt(r.awardedPoints ?? 0)}` : "거절"}
-                </span>
+              <li key={r.id} className="py-2 text-[14px]">
+                <div className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate">
+                    {r.activityName} <span className="text-muted">· {formatDateLabel(r.date)}</span>
+                  </span>
+                  <span className={`shrink-0 font-bold ${r.status === "approved" ? "text-mint-dark" : "text-danger"}`}>
+                    {r.status === "approved" ? `+${fmt(r.awardedPoints ?? 0)}` : "거절"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setUndoing(undoing === r.id ? null : r.id)}
+                    aria-expanded={undoing === r.id}
+                    className="flex h-8 shrink-0 items-center gap-0.5 rounded-full border border-chrome bg-white px-2.5 text-[12px] font-bold text-muted"
+                  >
+                    <Undo2 size={13} /> {r.status === "approved" ? "승인 취소" : "되돌리기"}
+                  </button>
+                </div>
+                {undoing === r.id && (
+                  <div className="mt-2 rounded-xl bg-[#EEF1F5] p-3">
+                    <p className="text-[13px] text-muted">
+                      {r.status === "approved"
+                        ? `들어간 ${fmt(r.awardedPoints ?? 0)}점을 빼요. 벌점 기록은 남지 않아요.`
+                        : "거절한 것을 없던 일로 해요."}
+                    </p>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        className="h-10 rounded-lg bg-navy text-[13px] font-bold text-white"
+                        onClick={() => {
+                          show(undoDecision(r.id, "pending"));
+                          setUndoing(null);
+                        }}
+                      >
+                        승인 대기로 되돌리기
+                      </button>
+                      <button
+                        type="button"
+                        className="flex h-10 items-center justify-center gap-1 rounded-lg border border-danger/40 bg-white text-[13px] font-bold text-danger"
+                        onClick={() => {
+                          show(undoDecision(r.id, "delete"));
+                          setUndoing(null);
+                        }}
+                      >
+                        <Trash2 size={14} /> 완전히 삭제
+                      </button>
+                    </div>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

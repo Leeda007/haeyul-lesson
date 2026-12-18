@@ -429,6 +429,54 @@ function useStoreValue() {
     [mutate, notify],
   );
 
+  /**
+   * 잘못 처리한 요청 되돌리기.
+   * "pending": 승인·거절을 없던 일로 하고 다시 승인 대기로 / "delete": 요청과 그 점수를 완전히 지움
+   */
+  const undoDecision = useCallback(
+    (requestId: string, mode: "pending" | "delete"): Result => {
+      let removed = 0;
+      let name = "";
+      let wasApproved = false;
+      const res = mutate((d): Result => {
+        const r = d.requests.find((x) => x.id === requestId);
+        if (!r) return { ok: false, message: "이미 지워진 요청이에요." };
+        name = r.activityName;
+        wasApproved = r.status === "approved";
+        removed = d.logs.filter((l) => l.requestId === r.id).reduce((sum, l) => sum + l.points, 0);
+        d.logs = d.logs.filter((l) => l.requestId !== r.id);
+        if (mode === "delete") {
+          d.requests = d.requests.filter((x) => x.id !== r.id);
+        } else {
+          r.status = "pending";
+          delete r.decidedAt;
+          delete r.awardedPoints;
+          delete r.rejectReason;
+        }
+        // 점수가 목표 아래로 내려가면 목표 달성도 되돌린다
+        if (d.goal.status === "achieved" && totalPoints(d) < d.goal.targetPoints) {
+          d.goal.status = "active";
+          delete d.goal.achievedAt;
+        }
+        const pts = removed > 0 ? ` (${fmt(removed)}점 뺐어요)` : "";
+        return mode === "delete"
+          ? { ok: true, message: `'${r.activityName}' 기록을 지웠어요${pts}.` }
+          : { ok: true, message: `'${r.activityName}'을 다시 승인 대기로 돌렸어요${pts}.` };
+      });
+      if (res.ok && wasApproved) {
+        notify({
+          to: "child",
+          title: "승인이 취소됐어요",
+          body: `${name} 승인이 취소됐어요${removed > 0 ? ` (−${fmt(removed)}점)` : ""}`,
+          url: "/today",
+          tag: `req-${requestId}`,
+        });
+      }
+      return res;
+    },
+    [mutate, notify],
+  );
+
   const giveSpecial = useCallback(
     (points: number, reason: string): Result => {
       const wasActive = ref.current?.goal.status === "active";
@@ -587,6 +635,7 @@ function useStoreValue() {
     toggleHomework,
     approve,
     reject,
+    undoDecision,
     giveSpecial,
     givePenalty,
     addWarning,
