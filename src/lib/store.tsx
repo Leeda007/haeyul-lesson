@@ -337,11 +337,14 @@ function useStoreValue() {
   );
 
   const cancelRequest = useCallback(
-    (requestId: string) =>
-      mutate((d) => {
-        d.requests = d.requests.filter(
-          (r) => !(r.id === requestId && r.status === "pending"),
-        );
+    (requestId: string): Result =>
+      mutate((d): Result => {
+        const r = d.requests.find((x) => x.id === requestId);
+        if (!r || r.status !== "pending") {
+          return { ok: false, message: "부모님이 이미 확인한 요청이라 취소할 수 없어요." };
+        }
+        d.requests = d.requests.filter((x) => x.id !== requestId);
+        return { ok: true, message: `'${r.activityName}' 요청을 취소했어요.` };
       }),
     [mutate],
   );

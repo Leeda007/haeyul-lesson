@@ -52,7 +52,13 @@ export default function TodayView() {
   const onRequest = (id: string) => {
     const r = requestActivity(id);
     if (r.ok) play("whoosh", sound);
-    toast(r.ok ? "퀘스트 클리어 요청! 부모님 심사를 기다려요" : r.message, r.ok ? "ok" : "error");
+    toast(r.ok ? "퀘스트 클리어 요청! 잘못 눌렀으면 '취소'를 눌러요" : r.message, r.ok ? "ok" : "error");
+  };
+
+  const onCancel = (requestId: string) => {
+    const r = cancelRequest(requestId);
+    if (r.ok) play("tap", sound);
+    toast(r.message, r.ok ? "info" : "error");
   };
 
   return (
@@ -139,7 +145,8 @@ export default function TodayView() {
           const Icon = QUEST_ICONS[a.id] ?? Target;
           const mine = todayRequests.filter((r) => r.activityId === a.id);
           const cleared = mine.filter((r) => r.status === "approved").length;
-          const waiting = mine.filter((r) => r.status === "pending").length;
+          const pendingReqs = mine.filter((r) => r.status === "pending");
+          const waiting = pendingReqs.length;
           return (
             <div key={a.id} className="card flex items-center gap-3 p-3.5">
               <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-navy text-[#5eead4] shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]">
@@ -153,14 +160,25 @@ export default function TodayView() {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[16px] font-extrabold">{a.name}</p>
                 <p className="truncate text-[13px] text-muted">{a.criteria}</p>
-                <div className="mt-1 flex items-center gap-1.5">
-                  <span className="flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[12px] font-extrabold text-[#92400E]">
+                <div className="mt-1 flex items-center gap-1 whitespace-nowrap">
+                  <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[12px] font-extrabold text-[#92400E]">
                     <Coins size={13} /> <span className="font-game">+{fmt(a.points)}</span>
                   </span>
                   {waiting > 0 && (
-                    <span className="flex items-center gap-1 rounded-full bg-wait-soft px-2 py-0.5 text-[12px] font-bold text-[#8a5a00]">
-                      <Clock size={12} /> 심사 중 {waiting}
+                    <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-wait-soft px-2 py-0.5 text-[12px] font-bold text-[#8a5a00]">
+                      <Clock size={12} /> 심사 중{waiting > 1 ? ` ${waiting}` : ""}
                     </span>
+                  )}
+                  {waiting > 0 && (
+                    <button
+                      type="button"
+                      // 가장 최근에 보낸 요청부터 취소 (todayRequests가 최신순)
+                      onClick={() => onCancel(pendingReqs[0].id)}
+                      aria-label={`${a.name} 클리어 요청 취소`}
+                      className="flex h-7 shrink-0 items-center gap-0.5 rounded-full border border-chrome bg-white px-2 text-[12px] font-bold text-muted active:scale-95"
+                    >
+                      <X size={13} strokeWidth={2.5} /> 취소
+                    </button>
                   )}
                 </div>
               </div>
@@ -201,11 +219,11 @@ export default function TodayView() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => cancelRequest(r.id)}
-                      className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-bg"
-                      aria-label="요청 취소"
+                      onClick={() => onCancel(r.id)}
+                      className="flex h-8 items-center gap-0.5 rounded-full border border-chrome bg-white px-2.5 text-[12px] font-bold text-muted active:scale-95"
+                      aria-label={`${r.activityName} 요청 취소`}
                     >
-                      <X size={18} />
+                      <X size={14} strokeWidth={2.5} /> 취소
                     </button>
                   </>
                 )}
