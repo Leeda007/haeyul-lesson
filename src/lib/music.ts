@@ -6,9 +6,11 @@
  * 화음 진행: Am9 → Fmaj7 → Cmaj7 → G6 (마지막 바퀴마다 Em7로 살짝 바뀜)
  */
 
+import { getAudioContext, unlockAudio } from "./sound";
+
 const BPM = 78;
 const STEP = 60 / BPM / 4; // 16분음표 길이(초)
-const MASTER = 0.5; // 전체 음량 (아래 각 소리의 음량과 곱해짐)
+const MASTER = 0.9; // 전체 음량 (아래 각 소리의 음량과 곱해짐)
 
 // 각 화음: 패드 음들, 베이스 음, 아르페지오 음들 (Hz)
 const n = (semi: number) => 440 * Math.pow(2, (semi - 9) / 12); // 0 = C4
@@ -33,12 +35,7 @@ let step = 0;
 let playing = false;
 
 function context(): AudioContext | null {
-  if (typeof window === "undefined") return null;
-  if (!ac) {
-    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AC) return null;
-    ac = new AC();
-  }
+  ac = getAudioContext();
   return ac;
 }
 
@@ -154,7 +151,7 @@ function schedule(a: AudioContext, s: number, t: number) {
   if (bar >= 2 && inBar % 2 === 0) {
     const note = chord.arp[(inBar / 2) % chord.arp.length];
     const accent = inBar % 8 === 0 ? 1 : 0.7;
-    voice(a, note, t, STEP * 1.6, { type: "triangle", gain: 0.05 * accent, attack: 0.008, release: 0.25, cutoff: 3200, send: 0.35, echo: 0.6 });
+    voice(a, note, t, STEP * 1.6, { type: "triangle", gain: 0.065 * accent, attack: 0.008, release: 0.25, cutoff: 3200, send: 0.35, echo: 0.6 });
   }
   // 하이햇: 아주 작게
   if (bar >= 4 && inBar % 4 === 2) hat(a, t, 0.025);
@@ -177,8 +174,9 @@ export function isMusicPlaying() {
 /** 사용자가 화면을 누른 뒤에 불러야 소리가 난다 (브라우저 자동 재생 규칙) */
 export function startMusic() {
   const a = context();
-  if (!a || playing) return;
-  if (a.state === "suspended") void a.resume();
+  if (!a) return;
+  unlockAudio();
+  if (playing) return;
   setup(a);
   playing = true;
   step = 0;

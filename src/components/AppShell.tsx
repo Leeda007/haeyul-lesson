@@ -2,8 +2,8 @@
 
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { CloudOff, Music, Music2, Volume2, VolumeX } from "lucide-react";
-import { getAudioPref, play, setAudioPref, subscribeAudioPrefs, type AudioPref } from "@/lib/sound";
-import { isMusicPlaying, startMusic, stopMusic } from "@/lib/music";
+import { getAudioPref, play, setAudioPref, subscribeAudioPrefs, unlockAudio, type AudioPref } from "@/lib/sound";
+import { startMusic, stopMusic } from "@/lib/music";
 import { StoreProvider, useStore, useStoreStatus } from "@/lib/store";
 import Login from "./Login";
 import { ToastProvider } from "./Toast";
@@ -21,9 +21,13 @@ function useAppAudio() {
   useEffect(() => {
     // 브라우저는 화면을 한 번 누른 뒤에만 소리를 낼 수 있어서, 첫 터치에 음악을 시작한다
     let touched = false;
-    const onDown = (e: PointerEvent) => {
+    // 휴대폰은 손가락을 뗄 때(click·touchend)에 소리를 허락하므로 여러 동작에서 시도한다
+    const onGesture = () => {
       touched = true;
-      if (getAudioPref("music") && !isMusicPlaying() && !document.hidden) startMusic();
+      unlockAudio();
+      if (getAudioPref("music") && !document.hidden) startMusic();
+    };
+    const onDown = (e: PointerEvent) => {
       const el = (e.target as Element | null)?.closest("button, a, [role='button'], input[type='checkbox']");
       if (!el || (el as HTMLButtonElement).disabled || el.closest("[data-sfx='off']")) return;
       play(el.closest("nav") ? "nav" : "tap");
@@ -32,10 +36,13 @@ function useAppAudio() {
       if (document.hidden) stopMusic();
       else if (touched && getAudioPref("music")) startMusic();
     };
+    const gestures = ["pointerup", "touchend", "click", "keydown"] as const;
     document.addEventListener("pointerdown", onDown, { capture: true });
+    gestures.forEach((g) => document.addEventListener(g, onGesture, { capture: true, passive: true }));
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       document.removeEventListener("pointerdown", onDown, { capture: true });
+      gestures.forEach((g) => document.removeEventListener(g, onGesture, { capture: true }));
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);

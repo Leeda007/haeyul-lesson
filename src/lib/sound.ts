@@ -31,15 +31,50 @@ export function subscribeAudioPrefs(l: () => void) {
 
 let ctx: AudioContext | null = null;
 
-function audio(): AudioContext | null {
+/** 효과음과 배경음악이 함께 쓰는 오디오 장치 (하나만 만든다) */
+export function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
   if (!ctx) {
+    // 아이폰: 무음(진동) 모드에서도 앱 소리가 나도록 "재생" 종류로 알린다 (iOS 17 이상)
+    const nav = navigator as Navigator & { audioSession?: { type: string } };
+    if (nav.audioSession) {
+      try {
+        nav.audioSession.type = "playback";
+      } catch {
+        /* 지원하지 않으면 무시 */
+      }
+    }
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
     ctx = new AC();
   }
-  if (ctx.state === "suspended") void ctx.resume();
   return ctx;
+}
+
+let unlocked = false;
+
+/**
+ * 휴대폰은 화면을 눌렀다 뗄 때(사용자 동작 중)에만 소리를 허락한다.
+ * 그때 불러서 오디오를 깨우고, 아주 짧은 무음을 한 번 재생해 잠금을 푼다.
+ */
+export function unlockAudio(): boolean {
+  const ac = getAudioContext();
+  if (!ac) return false;
+  if (ac.state !== "running") void ac.resume();
+  if (!unlocked) {
+    const src = ac.createBufferSource();
+    src.buffer = ac.createBuffer(1, 1, 22050);
+    src.connect(ac.destination);
+    src.start(0);
+    unlocked = true;
+  }
+  return ac.state === "running";
+}
+
+function audio(): AudioContext | null {
+  const ac = getAudioContext();
+  if (ac && ac.state === "suspended") void ac.resume();
+  return ac;
 }
 
 function tone(
