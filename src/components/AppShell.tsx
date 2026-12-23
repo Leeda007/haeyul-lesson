@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
-import { CloudOff, Music, Music2, Volume2, VolumeX } from "lucide-react";
+import { CloudOff, Volume2, VolumeX } from "lucide-react";
 import { getAudioPref, play, setAudioPref, subscribeAudioPrefs, unlockAudio, type AudioPref } from "@/lib/sound";
 import { startMusic, stopMusic } from "@/lib/music";
 import { StoreProvider, useStore, useStoreStatus } from "@/lib/store";
 import Login from "./Login";
+import MusicMenu from "./MusicMenu";
 import { ToastProvider } from "./Toast";
 import BottomNav from "./BottomNav";
 import Celebration from "./Celebration";
@@ -54,7 +55,6 @@ function useAppAudio() {
 
 function Header() {
   const effects = useAudioPref("effects");
-  const music = useAudioPref("music");
   return (
     <header className="sticky top-0 z-30 bg-navy/95 text-white backdrop-blur">
       <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
@@ -62,19 +62,7 @@ function Header() {
           해율이의 <span className="holo-text-light">홈워크 캘린더</span>
         </h1>
         <div className="flex items-center" data-sfx="off">
-          <button
-            type="button"
-            onClick={() => {
-              setAudioPref("music", !music);
-              if (!music) startMusic();
-            }}
-            className="relative flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10"
-            aria-label={music ? "배경음악 끄기" : "배경음악 켜기"}
-            aria-pressed={music}
-          >
-            {music ? <Music size={20} /> : <Music2 size={20} className="opacity-40" />}
-            {!music && <span className="absolute h-[2px] w-6 rotate-45 rounded bg-white/70" aria-hidden />}
-          </button>
+          <MusicMenu />
           <button
             type="button"
             onClick={() => {
