@@ -12,14 +12,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const show = useCallback((message: string, kind: Kind = "ok") => {
     const id = Date.now() + Math.random();
-    setItems((xs) => [...xs, { id, message, kind }]);
+    setItems([{ id, message, kind }]); // 버튼을 가리지 않게 가장 최근 안내 하나만
     setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), 2600);
   }, []);
 
   return (
     <ToastContext.Provider value={show}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex flex-col items-center gap-2 px-4" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-0 top-[66px] z-50 flex flex-col items-center gap-2 px-4" aria-live="polite">
         {items.map((t) => (
           <div
             key={t.id}

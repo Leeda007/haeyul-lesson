@@ -307,6 +307,10 @@ function useStoreValue() {
           return { ok: false, message: "요청할 수 없는 활동이에요." };
         }
         const today = todayKey();
+        // 심사 중인 요청이 있으면 또 보내지 않는다 (처리된 뒤에는 다시 할 수 있음)
+        if (d.requests.some((r) => r.activityId === a.id && r.date === today && r.status === "pending")) {
+          return { ok: false, message: "이미 심사 중이에요. 부모님 확인을 기다려요." };
+        }
         if (remainingCap(d, today) <= 0) {
           return { ok: false, message: "오늘은 이미 5점을 다 모았어요!" };
         }

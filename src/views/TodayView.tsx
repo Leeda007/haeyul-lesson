@@ -33,6 +33,11 @@ const QUEST_ICONS: Record<string, LucideIcon> = {
   diary: NotebookPen,
 };
 
+/** CLEAR를 빠르게 두 번 누르면 같은 자리의 취소가 눌리므로, 방금 보낸 요청은 잠깐 취소를 막는다 */
+function justSent(requestedAt?: string): boolean {
+  return !!requestedAt && Math.abs(Date.now() - Date.parse(requestedAt)) < 800;
+}
+
 export default function TodayView() {
   const { state, requestActivity, cancelRequest, toggleHomework } = useStore();
   const toast = useToast();
@@ -52,10 +57,11 @@ export default function TodayView() {
   const onRequest = (id: string) => {
     const r = requestActivity(id);
     if (r.ok) play("whoosh", sound);
-    toast(r.ok ? "퀘스트 클리어 요청! 잘못 눌렀으면 '취소'를 눌러요" : r.message, r.ok ? "ok" : "error");
+    toast(r.ok ? "클리어 요청! 부모님 확인을 기다려요" : r.message, r.ok ? "ok" : "error");
   };
 
   const onCancel = (requestId: string) => {
+    if (justSent(state.requests.find((r) => r.id === requestId)?.requestedAt)) return;
     const r = cancelRequest(requestId);
     if (r.ok) play("tap", sound);
     toast(r.message, r.ok ? "info" : "error");
@@ -169,29 +175,30 @@ export default function TodayView() {
                       <Clock size={12} /> 심사 중{waiting > 1 ? ` ${waiting}` : ""}
                     </span>
                   )}
-                  {waiting > 0 && (
-                    <button
-                      type="button"
-                      // 가장 최근에 보낸 요청부터 취소 (todayRequests가 최신순)
-                      onClick={() => onCancel(pendingReqs[0].id)}
-                      aria-label={`${a.name} 클리어 요청 취소`}
-                      className="flex h-7 shrink-0 items-center gap-0.5 rounded-full border border-chrome bg-white px-2 text-[12px] font-bold text-muted active:scale-95"
-                    >
-                      <X size={13} strokeWidth={2.5} /> 취소
-                    </button>
-                  )}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => onRequest(a.id)}
-                disabled={capLeft <= 0}
-                aria-label={`${a.name} 클리어 요청`}
-                className="btn-game flex h-14 w-14 shrink-0 flex-col items-center justify-center gap-0.5 bg-gradient-to-b from-[#5eead4] to-mint text-navy [--btn-shadow:#14857b] disabled:from-[#E3E8EE] disabled:to-[#E3E8EE] disabled:text-chrome-dark"
-              >
-                <Check size={22} strokeWidth={3} aria-hidden />
-                <span className="font-game text-[8px] font-black tracking-[0.12em]">CLEAR</span>
-              </button>
+              {waiting > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => onCancel(pendingReqs[0].id)}
+                  aria-label={`${a.name} 클리어 요청 취소`}
+                  className="btn-game flex h-14 w-14 shrink-0 flex-col items-center justify-center gap-0.5 border-2 border-danger bg-white text-danger [--btn-shadow:#E9B4B4]"
+                >
+                  <X size={20} strokeWidth={3} aria-hidden />
+                  <span className="text-[12px] font-extrabold leading-none">취소</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onRequest(a.id)}
+                  disabled={capLeft <= 0}
+                  aria-label={`${a.name} 클리어 요청`}
+                  className="btn-game flex h-14 w-14 shrink-0 flex-col items-center justify-center gap-0.5 bg-gradient-to-b from-[#5eead4] to-mint text-navy [--btn-shadow:#14857b] disabled:from-[#E3E8EE] disabled:to-[#E3E8EE] disabled:text-chrome-dark"
+                >
+                  <Check size={22} strokeWidth={3} aria-hidden />
+                  <span className="font-game text-[8px] font-black tracking-[0.12em]">CLEAR</span>
+                </button>
+              )}
             </div>
           );
         })}
