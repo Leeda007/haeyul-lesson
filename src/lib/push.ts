@@ -58,25 +58,59 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
   return (await reg?.pushManager.getSubscription()) ?? null;
 }
 
+function sameKey(a: ArrayBuffer | null, b: Uint8Array): boolean {
+  if (!a) return true; // 브라우저가 키를 알려 주지 않으면 그대로 쓴다
+  const x = new Uint8Array(a);
+  return x.length === b.length && x.every((v, i) => v === b[i]);
+}
+
+/** 이 기기의 구독을 준비해(없거나 옛 키면 새로) 서버에 저장한다 */
+async function saveSubscription(sb: SupabaseClient, role: PushRole): Promise<boolean> {
+  const reg = await registration();
+  const key = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && !sameKey(sub.options.applicationServerKey, key)) {
+    await sub.unsubscribe();
+    sub = null;
+  }
+  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const json = sub.toJSON();
+  const { error } = await sb.from(PUSH_TABLE).upsert(
+    { endpoint: sub.endpoint, p256dh: json.keys?.p256dh, auth: json.keys?.auth, role },
+    { onConflict: "endpoint" },
+  );
+  return !error;
+}
+
+/** 앱을 열 때마다: 알림을 켠 기기의 등록이 사라졌거나 바뀌었으면 조용히 다시 등록한다 */
+export async function syncPush(sb: SupabaseClient): Promise<void> {
+  try {
+    const role = savedRole();
+    if (!role || pushSupport() !== "ok" || Notification.permission !== "granted") return;
+    await saveSubscription(sb, role);
+  } catch {
+    // 다음에 앱을 열 때 다시 시도한다
+  }
+}
+
+/** 이 가족 계정에 알림이 켜진 기기 수 (읽지 못하면 null) */
+export async function countDevices(sb: SupabaseClient): Promise<Record<PushRole, number> | null> {
+  const { data, error } = await sb.from(PUSH_TABLE).select("role");
+  if (error || !data) return null;
+  return {
+    parent: data.filter((d) => d.role === "parent").length,
+    child: data.filter((d) => d.role === "child").length,
+  };
+}
+
 /** 알림 권한을 받고 구독해 서버에 저장한다 */
 export async function enablePush(sb: SupabaseClient, role: PushRole): Promise<string | null> {
   const permission = await Notification.requestPermission();
   if (permission !== "granted") {
     return "알림이 허용되지 않았어요. 휴대폰 설정에서 이 앱의 알림을 켜 주세요.";
   }
-  const reg = await registration();
-  const sub =
-    (await reg.pushManager.getSubscription()) ??
-    (await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-    }));
-  const json = sub.toJSON();
-  const { error } = await sb.from(PUSH_TABLE).upsert(
-    { endpoint: sub.endpoint, p256dh: json.keys?.p256dh, auth: json.keys?.auth, role },
-    { onConflict: "endpoint" },
-  );
-  if (error) return "알림 등록을 저장하지 못했어요. 잠시 후 다시 해 주세요.";
+  const saved = await saveSubscription(sb, role).catch(() => false);
+  if (!saved) return "알림 등록을 저장하지 못했어요. 잠시 후 다시 해 주세요.";
   localStorage.setItem(ROLE_KEY, role);
   return null;
 }
@@ -104,17 +138,21 @@ export interface PushResult {
   error?: string;
 }
 
-/** 다른 가족 기기에 알림을 보낸다 (이 기기는 빼고). 실패해도 앱 사용에는 영향이 없다 */
-export async function sendPush(sb: SupabaseClient, msg: PushMessage, includeSelf = false): Promise<PushResult> {
+/**
+ * 가족 기기에 알림을 보낸다. 실패해도 앱 사용에는 영향이 없다.
+ * 부모님/해율이를 정해 보낼 때는 이 기기도 그 역할이면 받고, 모두에게 보낼 때만 이 기기를 뺀다.
+ */
+export async function sendPush(sb: SupabaseClient, msg: PushMessage): Promise<PushResult> {
   try {
     const { data } = await sb.auth.getSession();
     const token = data.session?.access_token;
     if (!token) return { sent: 0, error: "로그인 정보가 없어요. 다시 로그인해 주세요." };
-    const own = await currentSubscription();
+    const own = msg.to === "all" ? await currentSubscription() : null;
     const res = await fetch("/api/push", {
       method: "POST",
+      keepalive: true, // 누르자마자 앱을 닫아도 끝까지 보낸다
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ ...msg, exclude: includeSelf ? undefined : own?.endpoint }),
+      body: JSON.stringify({ ...msg, exclude: own?.endpoint }),
     });
     const out = (await res.json().catch(() => ({}))) as {
       sent?: number;

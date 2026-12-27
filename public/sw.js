@@ -16,6 +16,7 @@ self.addEventListener("push", (event) => {
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
       tag: data.tag,
+      renotify: !!data.tag, // 같은 종류의 알림이 남아 있어도 다시 소리·진동을 낸다
       data: { url: data.url || "/" },
     }),
   );

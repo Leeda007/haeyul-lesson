@@ -5,6 +5,7 @@ import { Bell, BellOff, Share, Smartphone } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { useToast } from "@/components/Toast";
 import {
+  countDevices,
   currentSubscription,
   disablePush,
   enablePush,
@@ -28,6 +29,7 @@ export function PushSettings() {
   const [support, setSupport] = useState<PushSupport | null>(null);
   const [role, setRole] = useState<PushRole | null>(null);
   const [busy, setBusy] = useState(false);
+  const [devices, setDevices] = useState<Record<PushRole, number> | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -41,6 +43,18 @@ export function PushSettings() {
       alive = false;
     };
   }, []);
+
+  // 켜고 끈 뒤에도 다시 센다
+  useEffect(() => {
+    if (!supabase) return;
+    let alive = true;
+    void countDevices(supabase).then((d) => {
+      if (alive) setDevices(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [supabase, role]);
 
   if (!isFamilyMode || !supabase) {
     return (
@@ -71,6 +85,17 @@ export function PushSettings() {
     return <p className="mt-1 text-[14px] text-muted">이 브라우저는 알림을 받을 수 없어요. Chrome이나 Safari를 써 주세요.</p>;
   }
 
+  const deviceList = devices && (
+    <div className="mt-3 rounded-xl bg-[#EEF1F5] p-3 text-[13px]">
+      <p className="font-bold">
+        알림이 켜진 기기: 부모님 {devices.parent}대 · 해율이 {devices.child}대
+      </p>
+      {devices.parent === 0 && (
+        <p className="mt-1 text-[#B42318]">승인 요청을 받을 부모님 기기가 없어요. 부모님 휴대폰에서 이 화면을 열고 &lsquo;부모님 기기&rsquo;를 눌러 주세요.</p>
+      )}
+    </div>
+  );
+
   const turnOn = async (r: PushRole) => {
     setBusy(true);
     const err = await enablePush(supabase, r);
@@ -100,7 +125,6 @@ export function PushSettings() {
     const r = await sendPush(
       supabase,
       { to: role, title: "알림 테스트", body: `${ROLE_LABEL[role]} 알림이 잘 와요!`, url: "/parent?tab=settings", tag: "test" },
-      true,
     );
     setBusy(false);
     if (r.sent > 0) {
@@ -131,6 +155,7 @@ export function PushSettings() {
             <BellOff size={16} /> 알림 끄기
           </button>
         </div>
+        {deviceList}
         {lastError && (
           <p className="mt-2 break-all rounded-lg bg-[#FDECEC] p-2 text-[12px] text-[#B42318]">마지막 오류: {lastError}</p>
         )}
@@ -159,6 +184,7 @@ export function PushSettings() {
           </button>
         ))}
       </div>
+      {deviceList}
     </div>
   );
 }

@@ -55,7 +55,9 @@ export default function TodayView() {
   const noDailyToday = requiredOn(state, today).length === 0;
 
   const onRequest = (id: string) => {
-    const r = requestActivity(id);
+    const r = requestActivity(id, () =>
+      toast("요청은 됐어요! 알림은 못 보냈으니 부모님께 말해 주세요", "info"),
+    );
     if (r.ok) play("whoosh", sound);
     toast(r.ok ? "클리어 요청! 부모님 확인을 기다려요" : r.message, r.ok ? "ok" : "error");
   };

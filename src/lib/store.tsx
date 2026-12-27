@@ -12,7 +12,7 @@ import {
 import type { Activity, AppState, Goal, PointLog } from "./types";
 import { makeInitialState, migrateState, uid } from "./defaults";
 import { todayKey } from "./date";
-import { sendPush, type PushMessage } from "./push";
+import { sendPush, syncPush, type PushMessage } from "./push";
 import { fetchRow, getSupabase, insertRow, saveRow, TABLE, type RemoteRow } from "./remote";
 import {
   cappedAward,
@@ -121,6 +121,11 @@ function useStoreValue() {
     return () => data.subscription.unsubscribe();
   }, [sb]);
 
+  // (가족 모드) 알림을 켠 기기면 등록이 살아 있는지 확인
+  useEffect(() => {
+    if (sb && userId) void syncPush(sb);
+  }, [sb, userId]);
+
   // (가족 모드) 서버에서 기록을 불러오고, 다른 기기에서 바뀌면 바로 다시 불러온다
   useEffect(() => {
     if (!sb || !userId) return;
@@ -205,10 +210,10 @@ function useStoreValue() {
     [sb, apply],
   );
 
-  /** 다른 가족 기기에 알림 (가족 모드에서만, 실패해도 무시) */
+  /** 가족 기기에 알림 (가족 모드에서만). 한 대에도 못 보냈으면 onFail을 부른다 */
   const notify = useCallback(
-    (msg: PushMessage) => {
-      if (sb) void sendPush(sb, msg);
+    (msg: PushMessage, onFail?: () => void) => {
+      if (sb) void sendPush(sb, msg).then((r) => r.sent === 0 && onFail?.());
     },
     [sb],
   );
@@ -300,7 +305,8 @@ function useStoreValue() {
 
   // ---- 해율이 ----
   const requestActivity = useCallback(
-    (activityId: string): Result => {
+    (activityId: string, onPushFail?: () => void): Result => {
+      const requestId = uid();
       const res = mutate((d): Result => {
         const a = d.activities.find((x) => x.id === activityId);
         if (!a || !a.active || a.kind !== "point") {
@@ -315,7 +321,7 @@ function useStoreValue() {
           return { ok: false, message: "오늘은 이미 5점을 다 모았어요!" };
         }
         d.requests.push({
-          id: uid(),
+          id: requestId,
           activityId: a.id,
           activityName: a.name,
           points: a.points,
@@ -332,8 +338,8 @@ function useStoreValue() {
           title: "승인 요청이 왔어요",
           body: `해율이가 '${a.name} ${a.criteria}'(${fmt(a.points)}점) 승인을 요청했어요`,
           url: "/parent",
-          tag: "request",
-        });
+          tag: `request-${requestId}`, // 요청마다 따로 보이게
+        }, onPushFail);
       }
       return res;
     },
