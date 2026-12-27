@@ -353,16 +353,28 @@ function useStoreValue() {
   );
 
   const cancelRequest = useCallback(
-    (requestId: string): Result =>
-      mutate((d): Result => {
+    (requestId: string): Result => {
+      const name = ref.current?.requests.find((x) => x.id === requestId)?.activityName;
+      const res = mutate((d): Result => {
         const r = d.requests.find((x) => x.id === requestId);
         if (!r || r.status !== "pending") {
           return { ok: false, message: "부모님이 이미 확인한 요청이라 취소할 수 없어요." };
         }
         d.requests = d.requests.filter((x) => x.id !== requestId);
         return { ok: true, message: `'${r.activityName}' 요청을 취소했어요.` };
-      }),
-    [mutate],
+      });
+      if (res.ok) {
+        notify({
+          to: "parent",
+          title: "요청을 취소했어요",
+          body: `해율이가 '${name}' 승인 요청을 취소했어요`,
+          url: "/parent",
+          tag: `request-${requestId}`, // 남아 있는 요청 알림을 이 알림으로 바꾼다
+        });
+      }
+      return res;
+    },
+    [mutate, notify],
   );
 
   const toggleHomework = useCallback(
