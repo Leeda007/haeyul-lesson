@@ -123,7 +123,13 @@ function useStoreValue() {
 
   // (가족 모드) 알림을 켠 기기면 등록이 살아 있는지 확인
   useEffect(() => {
-    if (sb && userId) void syncPush(sb);
+    if (!sb || !userId) return;
+    const check = () => {
+      if (document.visibilityState === "visible") void syncPush(sb);
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
   }, [sb, userId]);
 
   // (가족 모드) 서버에서 기록을 불러오고, 다른 기기에서 바뀌면 바로 다시 불러온다

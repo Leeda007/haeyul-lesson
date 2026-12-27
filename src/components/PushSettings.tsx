@@ -11,7 +11,8 @@ import {
   enablePush,
   pushSupport,
   savedRole,
-  sendPush,
+  syncPush,
+  testPush,
   type PushRole,
   type PushSupport,
 } from "@/lib/push";
@@ -34,15 +35,19 @@ export function PushSettings() {
 
   useEffect(() => {
     let alive = true;
-    void currentSubscription().then((sub) => {
+    // 휴대폰의 기억만 믿지 않고, 서버에 등록돼 있는지 확인(필요하면 복구)한 뒤에 보여 준다
+    void (async () => {
+      const error = supabase ? await syncPush(supabase) : null;
+      const sub = await currentSubscription();
       if (!alive) return;
       setSupport(pushSupport());
-      setRole(sub ? savedRole() : null);
-    });
+      setRole(sub && !error ? savedRole() : null);
+      setLastError(error);
+    })();
     return () => {
       alive = false;
     };
-  }, []);
+  }, [supabase]);
 
   // 켜고 끈 뒤에도 다시 센다
   useEffect(() => {
@@ -54,7 +59,7 @@ export function PushSettings() {
     return () => {
       alive = false;
     };
-  }, [supabase, role]);
+  }, [supabase, role, busy]);
 
   if (!isFamilyMode || !supabase) {
     return (
@@ -96,11 +101,16 @@ export function PushSettings() {
     </div>
   );
 
+  const errorBox = lastError && (
+    <p className="mt-2 break-all rounded-lg bg-[#FDECEC] p-2 text-[12px] text-[#B42318]">마지막 오류: {lastError}</p>
+  );
+
   const turnOn = async (r: PushRole) => {
     setBusy(true);
     const err = await enablePush(supabase, r);
     setBusy(false);
-    if (err) return toast(err, "error");
+    setLastError(err);
+    if (err) return toast("알림을 켜지 못했어요. 아래 오류를 확인해 주세요.", "error");
     setRole(r);
     toast(`이 기기를 ${ROLE_LABEL[r]}로 등록했어요.`, "ok");
   };
@@ -116,18 +126,13 @@ export function PushSettings() {
   const test = async () => {
     if (!role) return;
     setBusy(true);
-    const sub = await currentSubscription();
-    if (!sub) {
-      setBusy(false);
-      setRole(null);
-      return toast("이 기기의 알림 등록이 사라졌어요. 다시 켜 주세요.", "error");
-    }
-    const r = await sendPush(
+    const r = await testPush(
       supabase,
       { to: role, title: "알림 테스트", body: `${ROLE_LABEL[role]} 알림이 잘 와요!`, url: "/parent?tab=settings", tag: "test" },
     );
     setBusy(false);
     if (r.sent > 0) {
+      setLastError(null);
       toast(`테스트 알림을 보냈어요 (${r.sent}대). 몇 초 안에 안 오면 휴대폰 알림 설정을 확인해 주세요.`, "ok");
     } else {
       setLastError(r.error ?? "알 수 없는 오류");
@@ -156,9 +161,7 @@ export function PushSettings() {
           </button>
         </div>
         {deviceList}
-        {lastError && (
-          <p className="mt-2 break-all rounded-lg bg-[#FDECEC] p-2 text-[12px] text-[#B42318]">마지막 오류: {lastError}</p>
-        )}
+        {errorBox}
         <p className="mt-2 text-[11px] text-muted">
           알림 권한: {typeof Notification !== "undefined" ? Notification.permission : "없음"}
         </p>
@@ -185,6 +188,7 @@ export function PushSettings() {
         ))}
       </div>
       {deviceList}
+      {errorBox}
     </div>
   );
 }

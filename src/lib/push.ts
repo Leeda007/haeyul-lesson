@@ -64,33 +64,62 @@ function sameKey(a: ArrayBuffer | null, b: Uint8Array): boolean {
   return x.length === b.length && x.every((v, i) => v === b[i]);
 }
 
-/** 이 기기의 구독을 준비해(없거나 옛 키면 새로) 서버에 저장한다 */
-async function saveSubscription(sb: SupabaseClient, role: PushRole): Promise<boolean> {
-  const reg = await registration();
-  const key = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
-  let sub = await reg.pushManager.getSubscription();
-  if (sub && !sameKey(sub.options.applicationServerKey, key)) {
-    await sub.unsubscribe();
-    sub = null;
-  }
-  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-  const json = sub.toJSON();
-  const { error } = await sb.from(PUSH_TABLE).upsert(
-    { endpoint: sub.endpoint, p256dh: json.keys?.p256dh, auth: json.keys?.auth, role },
-    { onConflict: "endpoint" },
-  );
-  return !error;
+// 등록 작업은 한 번에 하나씩 (앱을 열 때의 확인과 버튼이 겹치지 않게)
+let saving: Promise<unknown> = Promise.resolve();
+
+/**
+ * 이 기기의 구독을 서버에 저장한다. 문제가 있으면 이유를 돌려준다.
+ * 휴대폰에는 구독이 있는데 서버 목록에 없으면, 죽은 주소라 지워진 것일 수 있어서 새 주소로 다시 구독한다.
+ */
+function saveSubscription(sb: SupabaseClient, role: PushRole): Promise<string | null> {
+  const run = async (): Promise<string | null> => {
+    try {
+      const reg = await registration();
+      const key = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+      let sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        const { data, error } = await sb.from(PUSH_TABLE).select("endpoint").eq("endpoint", sub.endpoint);
+        if (error) return `기기 목록을 읽지 못했어요: ${error.message}`;
+        if (!data.length || !sameKey(sub.options.applicationServerKey, key)) {
+          await sub.unsubscribe();
+          sub = null;
+        }
+      }
+      sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      const json = sub.toJSON();
+      const { error } = await sb.from(PUSH_TABLE).upsert(
+        { endpoint: sub.endpoint, p256dh: json.keys?.p256dh, auth: json.keys?.auth, role },
+        { onConflict: "endpoint" },
+      );
+      return error ? `알림 등록을 저장하지 못했어요: ${error.message}` : null;
+    } catch (e) {
+      return `알림 등록에 실패했어요: ${String(e).slice(0, 120)}`;
+    }
+  };
+  const result = saving.then(run);
+  saving = result;
+  return result;
 }
 
-/** 앱을 열 때마다: 알림을 켠 기기의 등록이 사라졌거나 바뀌었으면 조용히 다시 등록한다 */
-export async function syncPush(sb: SupabaseClient): Promise<void> {
-  try {
-    const role = savedRole();
-    if (!role || pushSupport() !== "ok" || Notification.permission !== "granted") return;
-    await saveSubscription(sb, role);
-  } catch {
-    // 다음에 앱을 열 때 다시 시도한다
+/** 알림을 켠 기기의 등록이 서버에 살아 있는지 확인하고, 아니면 다시 등록한다. 문제가 있으면 이유를 돌려준다 */
+export async function syncPush(sb: SupabaseClient): Promise<string | null> {
+  const role = savedRole();
+  if (!role || pushSupport() !== "ok") return null;
+  if (Notification.permission !== "granted") return "휴대폰 설정에서 이 앱의 알림이 꺼져 있어요.";
+  return saveSubscription(sb, role);
+}
+
+/** 이 기기의 역할로 테스트 알림을 보낸다. 죽은 주소였으면 새로 등록해 한 번 더 보낸다 */
+export async function testPush(sb: SupabaseClient, msg: PushMessage): Promise<PushResult> {
+  let result: PushResult = { sent: 0 };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const error = await syncPush(sb);
+    if (error) return { sent: 0, error };
+    const own = await currentSubscription();
+    result = await sendPush(sb, msg);
+    if (!own || !result.removed?.includes(own.endpoint)) return result;
   }
+  return result;
 }
 
 /** 이 가족 계정에 알림이 켜진 기기 수 (읽지 못하면 null) */
@@ -109,8 +138,8 @@ export async function enablePush(sb: SupabaseClient, role: PushRole): Promise<st
   if (permission !== "granted") {
     return "알림이 허용되지 않았어요. 휴대폰 설정에서 이 앱의 알림을 켜 주세요.";
   }
-  const saved = await saveSubscription(sb, role).catch(() => false);
-  if (!saved) return "알림 등록을 저장하지 못했어요. 잠시 후 다시 해 주세요.";
+  const error = await saveSubscription(sb, role);
+  if (error) return error;
   localStorage.setItem(ROLE_KEY, role);
   return null;
 }
@@ -136,6 +165,8 @@ export interface PushResult {
   sent: number;
   /** 실패했을 때 사람이 읽을 수 있는 이유 */
   error?: string;
+  /** 더 이상 없는 주소라 서버 목록에서 지운 기기 */
+  removed?: string[];
 }
 
 /**
@@ -158,12 +189,13 @@ export async function sendPush(sb: SupabaseClient, msg: PushMessage): Promise<Pu
       sent?: number;
       devices?: number;
       failures?: string[];
+      removed?: string[];
       error?: string;
     };
     if (!res.ok) return { sent: 0, error: `서버 오류 (${res.status}) ${out.error ?? ""}`.trim() };
     if (!out.devices) return { sent: 0, error: "알림을 받을 기기가 등록되어 있지 않아요." };
-    if (!out.sent) return { sent: 0, error: `보내기 실패: ${out.failures?.[0] ?? "알 수 없음"}` };
-    return { sent: out.sent };
+    if (!out.sent) return { sent: 0, error: `보내기 실패: ${out.failures?.[0] ?? "알 수 없음"}`, removed: out.removed };
+    return { sent: out.sent, removed: out.removed };
   } catch (e) {
     return { sent: 0, error: `연결 오류: ${String(e).slice(0, 80)}` };
   }

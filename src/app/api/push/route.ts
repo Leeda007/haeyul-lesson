@@ -111,5 +111,5 @@ async function handle(request: Request): Promise<Response> {
   );
   if (gone.length) await sb.from("push_subscription").delete().in("endpoint", gone);
 
-  return Response.json({ sent, devices: targets.length, removed: gone.length, failures });
+  return Response.json({ sent, devices: targets.length, removed: gone, failures });
 }
