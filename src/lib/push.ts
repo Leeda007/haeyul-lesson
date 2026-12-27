@@ -159,6 +159,8 @@ export interface PushMessage {
   body: string;
   url?: string;
   tag?: string;
+  /** 이 이름표로 남아 있는 앞 알림을 지운다 */
+  replaces?: string;
 }
 
 export interface PushResult {

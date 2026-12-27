@@ -353,7 +353,7 @@ function useStoreValue() {
   );
 
   const cancelRequest = useCallback(
-    (requestId: string): Result => {
+    (requestId: string, onPushFail?: () => void): Result => {
       const name = ref.current?.requests.find((x) => x.id === requestId)?.activityName;
       const res = mutate((d): Result => {
         const r = d.requests.find((x) => x.id === requestId);
@@ -369,8 +369,9 @@ function useStoreValue() {
           title: "요청을 취소했어요",
           body: `해율이가 '${name}' 승인 요청을 취소했어요`,
           url: "/parent",
-          tag: `request-${requestId}`, // 남아 있는 요청 알림을 이 알림으로 바꾼다
-        });
+          tag: `cancel-${requestId}`, // 새 알림으로 떠야 소리가 난다
+          replaces: `request-${requestId}`, // 남아 있는 요청 알림은 지운다
+        }, onPushFail);
       }
       return res;
     },

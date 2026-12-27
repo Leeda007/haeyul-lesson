@@ -64,7 +64,9 @@ export default function TodayView() {
 
   const onCancel = (requestId: string) => {
     if (justSent(state.requests.find((r) => r.id === requestId)?.requestedAt)) return;
-    const r = cancelRequest(requestId);
+    const r = cancelRequest(requestId, () =>
+      toast("취소는 됐어요! 알림은 못 보냈으니 부모님께 말해 주세요", "info"),
+    );
     if (r.ok) play("tap", sound);
     toast(r.message, r.ok ? "info" : "error");
   };

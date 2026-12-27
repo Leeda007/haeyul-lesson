@@ -13,6 +13,7 @@ interface Body {
   body?: string;
   url?: string;
   tag?: string;
+  replaces?: string;
   exclude?: string;
 }
 
@@ -80,7 +81,7 @@ async function handle(request: Request): Promise<Response> {
       { status: 500 },
     );
   }
-  const payload = JSON.stringify({ title, body: text, url, tag: body.tag });
+  const payload = JSON.stringify({ title, body: text, url, tag: body.tag, replaces: body.replaces });
   const targets = (subs ?? []).filter((s) => s.endpoint !== body.exclude);
 
   let sent = 0;
