@@ -6,6 +6,7 @@ import { getAudioPref, play, setAudioPref, subscribeAudioPrefs, unlockAudio, typ
 import { startMusic, stopMusic } from "@/lib/music";
 import { StoreProvider, useStore, useStoreStatus } from "@/lib/store";
 import Login from "./Login";
+import Maker from "./Maker";
 import MusicMenu from "./MusicMenu";
 import { ToastProvider } from "./Toast";
 import BottomNav from "./BottomNav";
@@ -103,7 +104,10 @@ function Ready({ children }: { children: ReactNode }) {
           <CloudOff size={16} /> {syncError}
         </div>
       )}
-      <main className="mx-auto max-w-2xl px-4 pb-32 pt-4">{children}</main>
+      <main className="mx-auto max-w-2xl px-4 pb-32 pt-4">
+        {children}
+        <Maker className="mt-6 text-muted" />
+      </main>
       <BottomNav />
       {showCelebration && <Celebration onClose={markCelebrationSeen} />}
     </>

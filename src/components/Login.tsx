@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { LogIn } from "lucide-react";
 import { useAuth } from "@/lib/store";
+import Maker from "./Maker";
 import Scooter from "./Scooter";
 
 /** 가족 계정 로그인 (기기마다 처음 한 번) */
@@ -79,6 +80,7 @@ export default function Login() {
           </button>
         </form>
         <p className="relative mt-4 text-center text-[12px] text-white/50">기기마다 처음 한 번만 로그인하면 돼요.</p>
+        <Maker className="relative mt-4 text-white/70" />
       </section>
     </div>
   );
